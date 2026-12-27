@@ -4,8 +4,6 @@ import json
 import joblib
 import numpy as np
 import pandas as pd
-import matplotlib.pyplot as plt
-import seaborn as sns
 import streamlit as st
 
 st.set_page_config(
@@ -18,103 +16,12 @@ BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "best_model_pipeline.joblib")
 META_PATH = os.path.join(BASE_DIR, "model_metadata.json")
 
-FEATURE_DESCRIPTIONS = {
-    "kode_kota": "Kode kota domisili peserta pelatihan (K1 s.d. K180).",
-    "indeks_pembangunan_kota": "Indeks pembangunan kota asal peserta dalam skala 0.0 – 1.0.",
-    "jenis_kelamin": "Jenis kelamin peserta pelatihan.",
-    "pengalaman_relevan": "Apakah peserta memiliki pengalaman kerja relevan di bidang Data/IT.",
-    "status_kuliah": "Status perkuliahan peserta saat mengikuti pelatihan.",
-    "pendidikan": "Jenjang pendidikan formal terakhir peserta (SD, SMA, S1, S2, S3).",
-    "jurusan": "Bidang disiplin ilmu pendidikan peserta.",
-    "lama_pengalaman_thn": "Total pengalaman kerja peserta dalam satuan tahun (0 = <1 tahun, 21 = >20 tahun).",
-    "ukuran_perusahaan": "Jumlah karyawan pada perusahaan tempat bekerja saat ini ('Tidak Diketahui' jika belum bekerja).",
-    "tipe_perusahaan": "Kategori institusi perusahaan tempat bekerja saat ini.",
-    "jeda_pindah_kerja_thn": "Selisih tahun antara pekerjaan sebelumnya dan pekerjaan saat ini (0 = Belum pernah, 5 = >4 tahun).",
-    "jam_pelatihan": "Total jam pelatihan yang telah diselesaikan peserta.",
-    "sumber_info": "Kanal informasi tempat peserta mengetahui program pelatihan.",
-    "skor_tes_awal": "Nilai tes seleksi/awal peserta (skala 0 – 100).",
-    "jumlah_modul_selesai": "Jumlah modul materi pelatihan yang berhasil diselesaikan.",
-    "skor_kepuasan_kerja": "Indeks kepuasan kerja peserta di pekerjaan saat ini (skala 30 – 90).",
-    "persentase_kenaikan_gaji": "Persentase kenaikan gaji terakhir yang diterima peserta (0% – 20%).",
-    "jarak_rumah_ke_kantor_km": "Jarak tempuh rumah peserta menuju kantor saat ini (km).",
-    "kegiatan_ekstrakurikuler": "Aktivitas organisasi/ekstrakurikuler yang diikuti peserta.",
-    "akses_lamaran_linkedin": "Frekuensi peserta membuka halaman lowongan kerja di LinkedIn.",
-    "estimasi_gaji_bulanan_juta": "Estimasi pendapatan gaji bulanan saat ini (dalam juta Rupiah).",
-    "sertifikasi_it": "Sertifikasi bidang IT / Data yang telah dimiliki peserta."
-}
-
-
 @st.cache_resource
 def load_model_and_metadata():
     model = joblib.load(MODEL_PATH)
     with open(META_PATH, "r", encoding="utf-8") as f:
         meta = json.load(f)
     return model, meta
-
-
-def clean_batch_dataframe(df_in: pd.DataFrame, feature_order: list) -> pd.DataFrame:
-    """Membersihkan input CSV mentah (termasuk format asli UAS_DS_BENGKOD.csv) agar siap diprediksi pipeline."""
-    dfc = df_in.copy()
-    placeholders = {"?", "-", "tidak diisi", "nan", "none", ""}
-    num_raw = dfc.select_dtypes(include=[np.number]).columns
-
-    for c in dfc.columns:
-        if c not in num_raw:
-            s = dfc[c].astype(str).str.strip()
-            mask_null = dfc[c].isna() | s.str.lower().isin(placeholders)
-            dfc[c] = s.where(~mask_null, np.nan)
-
-    if "kode_kota" in dfc.columns:
-        dfc["kode_kota"] = dfc["kode_kota"].astype(str).str.strip().str.upper().replace({"NAN": np.nan})
-    if "jenis_kelamin" in dfc.columns:
-        dfc["jenis_kelamin"] = dfc["jenis_kelamin"].str.capitalize()
-    if "status_kuliah" in dfc.columns:
-        dfc["status_kuliah"] = dfc["status_kuliah"].str.lower().map({
-            "tidak kuliah": "Tidak kuliah",
-            "kuliah penuh waktu": "Kuliah penuh waktu",
-            "kuliah paruh waktu": "Kuliah paruh waktu"
-        })
-    if "pendidikan" in dfc.columns:
-        dfc["pendidikan"] = dfc["pendidikan"].str.upper()
-    if "jurusan" in dfc.columns:
-        dfc["jurusan"] = dfc["jurusan"].str.lower().map({
-            "stem": "STEM", "humaniora": "Humaniora", "lainnya": "Lainnya",
-            "bisnis": "Bisnis", "seni": "Seni", "tanpa jurusan": "Tanpa jurusan"
-        })
-    if "ukuran_perusahaan" in dfc.columns:
-        dfc["ukuran_perusahaan"] = dfc["ukuran_perusahaan"].replace({"Oct-49": "10-49"})
-    if "sumber_info" in dfc.columns:
-        dfc["sumber_info"] = dfc["sumber_info"].str.lower().map({
-            "linkedin": "LinkedIn", "instagram": "Instagram", "teman": "Teman",
-            "website kampus": "Website kampus", "iklan": "Iklan"
-        })
-    if "lama_pengalaman_thn" in dfc.columns and not pd.api.types.is_numeric_dtype(dfc["lama_pengalaman_thn"]):
-        dfc["lama_pengalaman_thn"] = pd.to_numeric(
-            dfc["lama_pengalaman_thn"].astype(str).str.replace(" tahun", "", regex=False).replace({">20": "21", "<1": "0"}),
-            errors="coerce"
-        )
-    if "jeda_pindah_kerja_thn" in dfc.columns and not pd.api.types.is_numeric_dtype(dfc["jeda_pindah_kerja_thn"]):
-        dfc["jeda_pindah_kerja_thn"] = pd.to_numeric(
-            dfc["jeda_pindah_kerja_thn"].astype(str).replace({"Belum pernah": "0", ">4": "5"}),
-            errors="coerce"
-        )
-    if "indeks_pembangunan_kota" in dfc.columns:
-        dfc["indeks_pembangunan_kota"] = pd.to_numeric(dfc["indeks_pembangunan_kota"], errors="coerce")
-        dfc.loc[dfc["indeks_pembangunan_kota"] > 1.0, "indeks_pembangunan_kota"] /= 10.0
-    if "jam_pelatihan" in dfc.columns:
-        dfc["jam_pelatihan"] = pd.to_numeric(dfc["jam_pelatihan"], errors="coerce")
-        dfc.loc[(dfc["jam_pelatihan"] <= 0) | (dfc["jam_pelatihan"] > 336), "jam_pelatihan"] = np.nan
-    if "skor_tes_awal" in dfc.columns:
-        dfc["skor_tes_awal"] = pd.to_numeric(dfc["skor_tes_awal"], errors="coerce")
-        dfc.loc[(dfc["skor_tes_awal"] > 100) | (dfc["skor_tes_awal"] < 0), "skor_tes_awal"] = np.nan
-    if "estimasi_gaji_bulanan_juta" in dfc.columns:
-        dfc["estimasi_gaji_bulanan_juta"] = pd.to_numeric(dfc["estimasi_gaji_bulanan_juta"], errors="coerce")
-        dfc.loc[dfc["estimasi_gaji_bulanan_juta"] <= 0, "estimasi_gaji_bulanan_juta"] = np.nan
-
-    for col in feature_order:
-        if col not in dfc.columns:
-            dfc[col] = np.nan
-    return dfc[feature_order]
 
 
 def build_presets(city_ipk_map: dict) -> dict:
@@ -253,7 +160,7 @@ def overview_data(path, modified_ns):
                                 labels=["Di bawah 55", "55 hingga <72", "72 ke atas"]),
         "Pengalaman relevan": unique["pengalaman_relevan"].str.strip().str.capitalize()
     })
-    return len(raw), int(raw[TARGET].sum()), groups
+    return len(raw), int(raw[TARGET].sum()), groups, raw.head(10).copy()
 
 
 def count_id(n):
@@ -281,9 +188,30 @@ def show_overview():
     if not os.path.isfile(DATA_PATH):
         st.warning("Salin UAS_DS_BENGKOD.csv ke folder aplikasi untuk melihat ringkasan.")
         return
-    total, positive, groups = overview_data(DATA_PATH, os.stat(DATA_PATH).st_mtime_ns)
-    st.write(f"Dari **{count_id(total)} baris**, tersisa **{count_id(len(groups))} profil unik** "
-             f"setelah menghapus {count_id(total-len(groups))} duplikat.")
+    total, positive, groups, preview = overview_data(DATA_PATH, os.stat(DATA_PATH).st_mtime_ns)
+    with st.expander("Informasi dataset dan pratinjau 10 baris pertama", expanded=False):
+        stats = [
+            ("Baris awal", total),
+            ("Kolom awal", len(preview.columns)),
+            ("Profil unik", len(groups)),
+            ("Fitur model", len(meta["feature_order"])),
+        ]
+        for col, (label, value) in zip(st.columns(4), stats):
+            col.metric(label, count_id(value))
+        st.caption(f"Sebanyak {count_id(total - len(groups))} baris duplikat dihapus "
+                   "dengan membandingkan semua kolom kecuali ID peserta.")
+        st.dataframe(preview, hide_index=True, width="stretch", height=390)
+        st.caption("Tabel menampilkan data asli sebelum pembersihan. Geser ke kanan untuk melihat seluruh kolom.")
+    with st.expander("Sebelum dan sesudah preprocessing"):
+        comparison = pd.DataFrame([
+            ("Jumlah baris", count_id(total), count_id(len(groups))),
+            ("Fitur prediktor", str(len(preview.columns) - 1), str(len(meta["feature_order"]))),
+            ("Duplikat tanpa ID", count_id(total - len(groups)), "0"),
+            ("Status pengajuan resign", "Digunakan sebagai fitur", "Dihapus untuk mencegah kebocoran data"),
+            ("Ketidakseimbangan kelas", "Belum ditangani", "SMOTE hanya pada data latih"),
+        ], columns=["Aspek", "Sebelum", "Sesudah"])
+        st.table(comparison, hide_index=True)
+        st.caption("Jumlah baris dihitung sebelum SMOTE. Jumlah fitur tidak mencakup target dan dihitung sebelum encoding.")
     left, right = st.columns([1, 1.4])
     with left.container(border=True, key="panel_target"):
         section(1, "Minat pindah kerja")
@@ -312,26 +240,6 @@ def show_overview():
         st.caption("Batang menunjukkan persentase yang ingin pindah di setiap kelompok.")
     st.caption(f"Data awal · {count_id(positive)} dari {count_id(total)} baris ({percent_id(positive/total)}) "
                "berlabel ingin pindah. Grafik menggunakan data setelah deduplikasi tanpa ID peserta.")
-
-
-def batch_charts(probas, preds, threshold):
-    with st.container(border=True, key="panel_batch_classes"):
-        st.subheader(f"{count_id(int(preds.sum()))} dari {count_id(len(preds))} peserta diprediksi ingin pindah")
-        st.caption(f"Ambang keputusan {threshold:.0%}")
-        class_chart(len(preds), int(preds.sum()))
-    with st.expander("Lihat sebaran probabilitas"):
-        st.caption("Jumlah peserta menurut probabilitas ingin pindah kerja")
-        counts, _ = np.histogram(probas, bins=10, range=(0, 1))
-        bars = "".join(
-            f'<div><small>{count_id(n)}</small><i style="height:{150*n/counts.max():.2f}px"></i></div>'
-            for n in counts
-        )
-        ticks = "".join(f"<span>{i}%</span>" for i in range(0, 101, 20))
-        st.html(f"""
-            <div class="score-chart">{bars}<em style="left:{threshold:.2%}"></em></div>
-            <div class="score-axis">{ticks}</div>
-        """)
-        st.caption(f"Setiap batang mencakup 10 poin persentase. Garis putus-putus menandai ambang {threshold:.0%}.")
 
 
 # ==================== MAIN UI ====================
@@ -374,21 +282,44 @@ st.html("""
 .class-ring {width:164px; height:164px; margin:0 auto 18px;}
 .class-ring div {width:128px; height:128px; background:white; color:#50667a;}
 .class-ring strong {font-size:1.55rem; color:#172f46;}
-.chart-line, .score-axis {display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;}
+.chart-line {display:flex; justify-content:space-between; gap:6px; flex-wrap:wrap;}
 .chart-line {font-size:.92rem; padding:4px 0;}
 .chart-line i {display:inline-block; width:10px; height:10px; border-radius:3px; background:#08796f; margin-right:8px;}
 .rate-track {background:#edf2f5; height:10px; margin-top:5px; border-radius:5px;}
 .rate-track div {background:#08796f; height:100%; border-radius:5px;}
-.score-chart {display:flex; position:relative; height:185px; border-bottom:1px solid #cad7de;}
-.score-chart div {width:10%; align-self:flex-end; text-align:center; font-size:clamp(.7rem,1.1vw,.96rem);}
-.score-chart i {display:block; background:#08796f; margin:4px 8% 0; border-radius:4px 4px 0 0;}
-.score-chart em {position:absolute; height:100%; border-left:2px dashed #203f59;}
-.score-axis {font-size:.8rem; color:#50667a; margin-top:6px;}
+.eval-name,.eval-note,.eval-legend,.eval-metrics {color:#50667a; font-size:.91rem;}
+.eval-metrics {display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-top:16px;}
+.eval-metrics strong {display:block;color:#172f46;font-size:1.65rem;letter-spacing:-.04em;}
+.eval-metrics div:last-child strong {color:#08796f;}
+.eval-grid {display:grid;grid-template-columns:1.25fr 1fr;gap:16px;}
+.eval-box {background:white;border:1px solid #d9e3e9;border-radius:12px;padding:1.35rem 1.55rem;}
+.eval-legend,.eval-note {margin-top:14px;}
+.eval-legend {display:flex;gap:12px;flex-wrap:wrap;font-size:.84rem;}
+.eval-legend i {display:inline-block;width:10px;height:10px;margin-right:5px;border-radius:2px;}
+.eval-group {margin-top:12px;font-size:.91rem;}
+.eval-bar,.eval-feature {display:grid;align-items:center;gap:12px;font-variant-numeric:tabular-nums;}
+.eval-bar {grid-template-columns:1fr 4rem;font-size:.83rem;text-align:right;}
+.eval-bar div {background:#f0f4f7;border-radius:3px;}
+.eval-bar i {display:block;height:9px;border-radius:3px;}
+.eval-matrix {display:grid;grid-template-columns:auto 1fr 1fr;text-align:center;align-items:center;gap:6px;margin-top:14px;font-size:.85rem;}
+.eval-matrix b {background:#edf2f5;padding:12px 0;border-radius:6px;font-size:1.35rem;}
+.eval-matrix small {display:block;font-weight:500;font-size:.75rem;}
+.eval-matrix .correct {background:#08796f;color:white;}
+.eval-feature {grid-template-columns:12rem 1fr 4.5rem;font-size:.93rem;}
+.eval-feature b {text-align:right;}
+.eval-feature .rate-track {margin:0;}
+@media (max-width: 900px) {
+  .eval-grid {grid-template-columns:1fr;}
+  .eval-box {padding:1rem;}
+}
+@media (max-width: 600px) {
+  .eval-metrics {grid-template-columns:repeat(2,1fr);}
+  .eval-feature {grid-template-columns:1fr auto;gap:6px;}
+  .eval-feature .rate-track {grid-column:1/-1;grid-row:2;}
+}
 @media (max-width: 760px) {
-  [data-testid="stHorizontalBlock"]:has(.class-ring),
-  [data-testid="stHorizontalBlock"]:has(.mast) {flex-direction:column;}
-  [data-testid="stHorizontalBlock"]:has(.class-ring) > [data-testid="stColumn"],
-  [data-testid="stHorizontalBlock"]:has(.mast) > [data-testid="stColumn"] {width:100%; flex:auto;}
+  [data-testid="stHorizontalBlock"]:has(.class-ring) {flex-direction:column;}
+  [data-testid="stHorizontalBlock"]:has(.class-ring) > [data-testid="stColumn"] {width:100%; flex:auto;}
 
 
   .stMainBlockContainer {padding:4rem 1rem 3rem;}
@@ -402,35 +333,32 @@ st.html("""
 """)
 
 def section(number, title):
-    st.html(f'<div class="section-title"><span>{number:02}</span><h2>{title}</h2></div>')
+    st.html(f'<div class="section-title"><span>{number}</span><h2>{title}</h2></div>')
 
 
-heading, settings = st.columns([3, 1], vertical_alignment="center")
-with heading:
-    st.html("""
+st.html("""
     <div class="mast">
       <div class="mark" aria-hidden="true"><i></i><i></i><i></i></div>
       <div><h1>Prediksi pindah kerja</h1>
       <p>Analisis minat pindah kerja peserta pelatihan Data Science</p></div>
     </div>
-    """)
-with settings:
-    with st.popover("Pengaturan model", icon=":material/tune:", width="stretch"):
-        st.write(f"**{meta['best_model_name']}**")
-        threshold = st.slider(
-            "Ambang keputusan", min_value=0.20, max_value=0.80, value=0.50, step=0.05,
-            help="Berlaku untuk prediksi individu dan CSV. Nilai 0,50 berarti 50%."
-        )
-bm = meta["best_metrics"]
+""")
 
-tab_overview, tab_pred, tab_batch, tab_eval = st.tabs([
-    "Ringkasan", "Individu", "Unggah CSV", "Model"
-])
+
+def reset_prediction():
+    # ID baru membuat Streamlit memakai nilai awal tanpa mengubah filter Dataset.
+    st.session_state.form_id += 1
+
+
+form_id = st.session_state.setdefault("form_id", 0)
+threshold = 0.50
+
+tab_overview, tab_pred, tab_eval = st.tabs(["Dataset", "Prediksi", "Evaluasi Model"])
 
 with tab_overview:
     show_overview()
 
-# ==================== TAB 1: PREDIKSI INDIVIDU ====================
+# ==================== TAB 2: PREDIKSI INDIVIDU ====================
 with tab_pred:
     with st.container(border=True, key="panel_profile"):
         title, example = st.columns([1.6, 1], vertical_alignment="center")
@@ -438,25 +366,26 @@ with tab_pred:
             section(1, "Profil peserta")
         examples = {f"Contoh · {name}": values for name, values in presets.items()}
         selected_preset = example.selectbox(
-            "Profil contoh", list(examples), index=0, label_visibility="collapsed"
+            "Profil contoh", list(examples), key=f"{form_id}:selected_preset", index=0, label_visibility="collapsed"
         )
         pvals = examples[selected_preset]
+        profile_id = f"{form_id}:{selected_preset}"
         st.caption("Pilih profil contoh, lalu sesuaikan nilainya. Model menggunakan semua 22 isian.")
         t5, w8, w1 = st.columns(3)
         with t5:
             li_opts = ["Tidak Pernah", "Kadang", "Sering"]
             akses_lamaran_linkedin = st.selectbox(
-                "Lihat lowongan LinkedIn", options=li_opts, index=li_opts.index(pvals["akses_lamaran_linkedin"])
+                "Lihat lowongan LinkedIn", key=f"{profile_id}:akses_lamaran_linkedin", options=li_opts, index=li_opts.index(pvals["akses_lamaran_linkedin"])
             )
         with w8:
             skor_kepuasan_kerja = st.slider(
-                "Kepuasan kerja (30–90)", min_value=30.0, max_value=90.0,
+                "Kepuasan kerja (30–90)", key=f"{profile_id}:skor_kepuasan_kerja", min_value=30.0, max_value=90.0,
                 value=float(pvals["skor_kepuasan_kerja"]), step=0.5
             )
         with w1:
             rel_opts = ["Ada", "Tidak ada"]
             pengalaman_relevan = st.selectbox(
-                "Pengalaman relevan", options=rel_opts, index=rel_opts.index(pvals["pengalaman_relevan"])
+                "Pengalaman relevan", key=f"{profile_id}:pengalaman_relevan", options=rel_opts, index=rel_opts.index(pvals["pengalaman_relevan"])
             )
 
     with st.expander("Periksa atau ubah 19 isian lainnya"):
@@ -466,78 +395,78 @@ with tab_pred:
         default_city_idx = city_options.index(pvals["kode_kota"]) if pvals["kode_kota"] in city_options else 0
 
         with col_city:
-            kode_kota = st.selectbox("Kode kota", options=city_options, index=default_city_idx)
+            kode_kota = st.selectbox("Kode kota", key=f"{profile_id}:kode_kota", options=city_options, index=default_city_idx)
         suggested_ipk = float(city_ipk_map.get(kode_kota, pvals["indeks_pembangunan_kota"]))
         with col_ipk:
             indeks_pembangunan_kota = st.number_input(
-                "Indeks pembangunan kota",
+                "Indeks pembangunan kota", key=f"{profile_id}:indeks_pembangunan_kota:{kode_kota}",
                 min_value=0.40, max_value=1.00, value=round(suggested_ipk, 3), step=0.005, format="%.3f",
                 help="Otomatis terisi sesuai median kota terpilih, namun tetap dapat disesuaikan."
             )
         with col_jk:
             jk_opts = ["Laki-laki", "Perempuan", "Lainnya", "Tidak Diketahui"]
-            jenis_kelamin = st.selectbox("Jenis kelamin", options=jk_opts, index=jk_opts.index(pvals["jenis_kelamin"]))
+            jenis_kelamin = st.selectbox("Jenis kelamin", key=f"{profile_id}:jenis_kelamin", options=jk_opts, index=jk_opts.index(pvals["jenis_kelamin"]))
 
         st.markdown("**Pendidikan dan kegiatan**")
         e1, e2, e3 = st.columns(3)
         with e1:
             pend_opts = ["SD", "SMA", "S1", "S2", "S3", "Tidak Diketahui"]
-            pendidikan = st.selectbox("Pendidikan terakhir", options=pend_opts, index=pend_opts.index(pvals["pendidikan"]))
+            pendidikan = st.selectbox("Pendidikan terakhir", key=f"{profile_id}:pendidikan", options=pend_opts, index=pend_opts.index(pvals["pendidikan"]))
         with e2:
             jur_opts = ["STEM", "Bisnis", "Humaniora", "Seni", "Lainnya", "Tanpa jurusan", "Tidak Diketahui"]
-            jurusan = st.selectbox("Jurusan", options=jur_opts, index=jur_opts.index(pvals["jurusan"]))
+            jurusan = st.selectbox("Jurusan", key=f"{profile_id}:jurusan", options=jur_opts, index=jur_opts.index(pvals["jurusan"]))
         with e3:
             kul_opts = ["Tidak kuliah", "Kuliah paruh waktu", "Kuliah penuh waktu", "Tidak Diketahui"]
-            status_kuliah = st.selectbox("Status kuliah", options=kul_opts, index=kul_opts.index(pvals["status_kuliah"]))
+            status_kuliah = st.selectbox("Status kuliah", key=f"{profile_id}:status_kuliah", options=kul_opts, index=kul_opts.index(pvals["status_kuliah"]))
         e4, e5 = st.columns(2)
         with e4:
             cert_opts = meta["feature_schema"]["sertifikasi_it"]["options"]
             cert_idx = cert_opts.index(pvals["sertifikasi_it"]) if pvals["sertifikasi_it"] in cert_opts else 0
-            sertifikasi_it = st.selectbox("Sertifikasi IT", options=cert_opts, index=cert_idx)
+            sertifikasi_it = st.selectbox("Sertifikasi IT", key=f"{profile_id}:sertifikasi_it", options=cert_opts, index=cert_idx)
         with e5:
             eks_opts = ["Tidak Ada", "Olahraga", "Seni", "Relawan"]
             kegiatan_ekstrakurikuler = st.selectbox(
-                "Ekstrakurikuler", options=eks_opts, index=eks_opts.index(pvals["kegiatan_ekstrakurikuler"])
+                "Ekstrakurikuler", key=f"{profile_id}:kegiatan_ekstrakurikuler", options=eks_opts, index=eks_opts.index(pvals["kegiatan_ekstrakurikuler"])
             )
 
         st.markdown("**Pekerjaan dan penghasilan**")
         w2, w3 = st.columns(2)
         with w2:
             lama_pengalaman_thn = st.slider(
-                "Pengalaman kerja (tahun)", help="0 untuk kurang dari setahun, 21 untuk lebih dari 20 tahun.", min_value=0.0, max_value=21.0,
+                "Pengalaman kerja (tahun)", key=f"{profile_id}:lama_pengalaman_thn", help="0 untuk kurang dari setahun, 21 untuk lebih dari 20 tahun.", min_value=0.0, max_value=21.0,
                 value=float(pvals["lama_pengalaman_thn"]), step=1.0
             )
         with w3:
             jeda_pindah_kerja_thn = st.slider(
-                "Jeda pindah kerja (tahun)", help="0 jika belum pernah pindah, 5 untuk lebih dari 4 tahun.", min_value=0.0, max_value=5.0,
+                "Jeda pindah kerja (tahun)", key=f"{profile_id}:jeda_pindah_kerja_thn", help="0 jika belum pernah pindah, 5 untuk lebih dari 4 tahun.", min_value=0.0, max_value=5.0,
                 value=float(pvals["jeda_pindah_kerja_thn"]), step=1.0
             )
         w4, w5, w6 = st.columns(3)
         with w4:
             uk_opts = ["<10", "10-49", "50-99", "100-500", "500-999", "1000-4999", "5000-9999", "10000+", "Tidak Diketahui"]
             ukuran_perusahaan = st.selectbox(
-                "Jumlah karyawan", options=uk_opts, index=uk_opts.index(pvals["ukuran_perusahaan"])
+                "Jumlah karyawan", key=f"{profile_id}:ukuran_perusahaan", options=uk_opts, index=uk_opts.index(pvals["ukuran_perusahaan"])
             )
 
         with w5:
             tp_opts = ["Swasta (PT)", "Startup berpendanaan", "Startup tahap awal", "Sektor publik", "LSM", "Lainnya", "Tidak Diketahui"]
             tipe_perusahaan = st.selectbox(
-                "Jenis perusahaan", options=tp_opts, index=tp_opts.index(pvals["tipe_perusahaan"])
+                "Jenis perusahaan", key=f"{profile_id}:tipe_perusahaan", options=tp_opts, index=tp_opts.index(pvals["tipe_perusahaan"])
             )
         with w6:
             estimasi_gaji_bulanan_juta = st.number_input(
-                "Gaji bulanan (juta Rp)", min_value=1.0, max_value=50.0,
+                "Gaji bulanan (juta Rp)", key=f"{profile_id}:estimasi_gaji_bulanan_juta", min_value=1.0, max_value=50.0,
                 value=float(pvals["estimasi_gaji_bulanan_juta"]), step=0.5
             )
         w7, col_jarak = st.columns(2)
         with w7:
             persentase_kenaikan_gaji = st.slider(
-                "Kenaikan gaji (%)", min_value=0.0, max_value=20.0,
+                "Kenaikan gaji (%)", key=f"{profile_id}:persentase_kenaikan_gaji", min_value=0.0, max_value=20.0,
                 value=float(pvals["persentase_kenaikan_gaji"]), step=0.2
             )
         with col_jarak:
             jarak_rumah_ke_kantor_km = st.slider(
-                "Jarak ke kantor (km)", min_value=1.0, max_value=60.0,
+                "Jarak ke kantor (km)", key=f"{profile_id}:jarak_rumah_ke_kantor_km", min_value=1.0, max_value=60.0,
                 value=float(pvals["jarak_rumah_ke_kantor_km"]), step=1.0
             )
 
@@ -545,24 +474,26 @@ with tab_pred:
         t1, t2, t3 = st.columns(3)
         with t1:
             src_opts = ["LinkedIn", "Instagram", "Teman", "Website kampus", "Iklan", "Tidak Diketahui"]
-            sumber_info = st.selectbox("Sumber informasi pelatihan", options=src_opts, index=src_opts.index(pvals["sumber_info"]))
+            sumber_info = st.selectbox("Sumber informasi pelatihan", key=f"{profile_id}:sumber_info", options=src_opts, index=src_opts.index(pvals["sumber_info"]))
         with t2:
             skor_tes_awal = st.number_input(
-                "Skor tes awal (0–100)", min_value=0.0, max_value=100.0,
+                "Skor tes awal (0–100)", key=f"{profile_id}:skor_tes_awal", min_value=0.0, max_value=100.0,
                 value=float(pvals["skor_tes_awal"]), step=1.0
             )
         with t3:
             jam_pelatihan = st.number_input(
-                "Durasi pelatihan (jam)", min_value=1.0, max_value=336.0,
+                "Durasi pelatihan (jam)", key=f"{profile_id}:jam_pelatihan", min_value=1.0, max_value=336.0,
                 value=float(pvals["jam_pelatihan"]), step=2.0
             )
         jumlah_modul_selesai = st.number_input(
-            "Modul selesai", min_value=0, max_value=45,
+            "Modul selesai", key=f"{profile_id}:jumlah_modul_selesai", min_value=0, max_value=45,
             value=int(pvals["jumlah_modul_selesai"]), step=1
         )
 
-    note, action = st.columns([2, 1], vertical_alignment="center")
+    note, reset, action = st.columns([2, 1, 1.2], vertical_alignment="center")
     note.caption(f"{meta['best_model_name']} · Ambang keputusan {threshold:.0%}")
+    reset.button("Reset", on_click=reset_prediction, width="stretch",
+                 help="Kembalikan profil dan semua isian ke nilai awal.")
     predict_clicked = action.button("Jalankan prediksi", type="primary", width="stretch")
 
     if predict_clicked:
@@ -628,135 +559,87 @@ with tab_pred:
 
                 st.dataframe(input_df, width="stretch")
 
-# ==================== TAB 2: PREDIKSI MASSAL ====================
-with tab_batch:
-    st.subheader("Prediksi beberapa peserta")
-    st.caption("Gunakan contoh CSV atau unggah data peserta dengan susunan kolom yang sama.")
-    sample_df = pd.DataFrame([presets["Profil Risiko Tinggi (Aktif Cari Kerja)"], presets["Profil Loyal / Risiko Rendah"]])
-    st.download_button(
-        "Unduh contoh CSV",
-        data=sample_df.to_csv(index=False).encode("utf-8"),
-        file_name="template_peserta_pelatihan.csv",
-        mime="text/csv"
-    )
-
-    uploaded_csv = st.file_uploader("Pilih file CSV peserta:", type=["csv"])
-    if uploaded_csv is not None:
-        try:
-            raw_batch = pd.read_csv(uploaded_csv)
-        except pd.errors.EmptyDataError:
-            raw_batch = pd.DataFrame()
-        if raw_batch.empty:
-            st.warning("CSV kosong. Tambahkan setidaknya satu baris peserta.")
-    if uploaded_csv is not None and not raw_batch.empty:
-        clean_batch = clean_batch_dataframe(raw_batch, meta["feature_order"])
-        probas = model.predict_proba(clean_batch)[:, 1]
-        preds = (probas >= threshold).astype(int)
-
-        result_batch = raw_batch.copy()
-        result_batch["probabilitas_pindah_kerja"] = np.round(probas, 4)
-        result_batch["prediksi_ingin_pindah_kerja"] = preds
-        result_batch["keterangan_prediksi"] = np.where(preds == 1, "Ingin Pindah Kerja", "Tidak Ingin Pindah")
-
-        batch_charts(probas, preds, threshold)
-        with st.expander("Lihat rincian prediksi (maksimal 100 baris)"):
-            st.dataframe(result_batch.head(100), width="stretch")
-        st.download_button(
-            "Unduh hasil prediksi",
-            data=result_batch.to_csv(index=False).encode("utf-8"),
-            file_name="hasil_prediksi_pindah_kerja.csv",
-            mime="text/csv",
-            type="primary"
-        )
-
-# ==================== TAB 3: PERBANDINGAN 9 MODEL ====================
+# ==================== TAB 3: EVALUASI MODEL ====================
 with tab_eval:
-    with st.container(border=True, key="panel_model"):
-        st.subheader("Random Forest setelah tuning")
-        st.write("Model ini memiliki F1 tertinggi pada data yang sudah dibersihkan. "
-                 "Skor awal dipengaruhi oleh data duplikat dan informasi pengajuan resign.")
-        for col, (label, key) in zip(st.columns(4), [
-            ("F1-score", "f1_score"), ("Akurasi", "accuracy"),
-            ("Presisi", "precision"), ("Recall", "recall")
-        ]):
-            col.metric(label, percent_id(bm[key]))
+    experiments = pd.DataFrame(meta["all_9_models"])
+    best = experiments.loc[
+        (experiments["Skenario"] == meta["best_model_scenario"])
+        & (experiments["Algoritma"] == meta["best_model_algorithm"])
+    ].iloc[0]
+    metrics = {"Akurasi": "Accuracy", "Presisi": "Precision",
+               "Recall": "Recall", "F1-score": "F1-Score"}
+
+    with st.container(border=True, key="panel_performance"):
+        section(1, "Performa model terbaik")
+        scores = "".join(
+            f"<div>{label}<strong>{percent_id(best[key])}</strong></div>"
+            for label, key in metrics.items()
+        )
+        st.html(f"""
+            <div class="eval-name">{escape(best['Algoritma'])} · {escape(best['Skenario'].split('. ', 1)[-1])}</div>
+            <div class="eval-metrics">{scores}</div>
+        """)
+
+    scenarios = experiments["Skenario"].unique()
+    colors = ["#9eb2c2", "#254a65", "#08796f"]
+    legend = "".join(
+        f'<span><i style="background:{color}"></i>{escape(label)}</span>'
+        for label, color in zip(["Direct", "Preprocessing", "Tuning"], colors)
+    )
+    groups = []
+    for algorithm, rows in experiments.groupby("Algoritma", sort=False):
+        values = rows.set_index("Skenario")["F1-Score"]
+        bars = "".join(
+            f'<div class="eval-bar" title="{escape(scenario)}">'
+            f'<div><i style="width:{values[scenario]:.6%};background:{color}"></i></div>'
+            f'<span>{percent_id(values[scenario])}</span></div>'
+            for scenario, color in zip(scenarios, colors)
+        )
+        groups.append(f'<div class="eval-group"><b>{escape(algorithm)}</b>{bars}</div>')
+
+    (tn, fp), (fn, tp) = best["Confusion Matrix"]
+    st.html(f"""
+        <div class="eval-grid">
+          <div class="eval-box">
+            <div class="section-title"><span>2</span><h2>Perbandingan F1-score</h2></div>
+            <div class="eval-legend">{legend}</div>
+            {''.join(groups)}
+          </div>
+          <div class="eval-box">
+            <div class="section-title"><span>3</span><h2>Confusion matrix</h2></div>
+            <div class="eval-note">{escape(best['Model'])} · {count_id(tn+fp+fn+tp)} data uji</div>
+            <div class="eval-matrix">
+              <span></span><span>Prediksi<br>bertahan</span><span>Prediksi<br>pindah</span>
+              <span>Aktual<br>bertahan</span>
+              <b class="correct">{count_id(tn)}<small>TN</small></b><b>{count_id(fp)}<small>FP</small></b>
+              <span>Aktual<br>pindah</span>
+              <b>{count_id(fn)}<small>FN</small></b><b class="correct">{count_id(tp)}<small>TP</small></b>
+            </div>
+            <div class="eval-note">{count_id(tp)} dari {count_id(tp+fn)} peserta yang ingin pindah berhasil dikenali.</div>
+          </div>
+        </div>
+    """)
+    st.caption("Skor Direct Modeling dipengaruhi duplikasi dan kebocoran data dari status pengajuan resign. "
+               "Setelah data dibersihkan, Random Forest hasil tuning mencatat F1-score tertinggi.")
+
     with st.container(border=True, key="panel_features"):
-        st.subheader("Tiga fitur paling berpengaruh")
+        section(4, "Lima fitur paling berpengaruh")
         st.caption("Kontribusi relatif berdasarkan permutation importance pada data uji.")
         names = {"akses_lamaran_linkedin": "Akses lowongan LinkedIn",
-                 "skor_kepuasan_kerja": "Kepuasan kerja", "kode_kota": "Kode kota"}
-        for row in meta["feature_importance"][:3]:
+                 "skor_kepuasan_kerja": "Kepuasan kerja", "kode_kota": "Kode kota",
+                 "indeks_pembangunan_kota": "Indeks pembangunan kota",
+                 "ukuran_perusahaan": "Ukuran perusahaan"}
+        top = sorted(meta["feature_importance"], key=lambda r: r["Kontribusi Relatif (%)"], reverse=True)[:5]
+        for row in top:
             value = row["Kontribusi Relatif (%)"] / 100
             label = names.get(row["Fitur"], row["Fitur"].replace("_", " ").capitalize())
-            st.html(f'<div class="chart-line"><span>{escape(label)}</span><b>{percent_id(value)}</b></div>'
-                    f'<div class="rate-track"><div style="width:{value:.6%}"></div></div>')
-    with st.expander("Bandingkan sembilan eksperimen dan lihat confusion matrix"):
-        res_df = pd.DataFrame(meta["all_9_models"])
-        res_table = res_df.drop(columns=["Confusion Matrix"]).copy()
-        res_table["Validitas Data"] = np.where(
-            res_table["Skenario"] == "1. Direct Modeling",
-            "Ada kebocoran data",
-            "Setelah pembersihan"
-        )
-        st.dataframe(
-            res_table.style.format({
-                "Accuracy": "{:.4f}", "Precision": "{:.4f}", "Recall": "{:.4f}", "F1-Score": "{:.4f}"
-            }),
-            width="stretch"
-        )
+            st.html(f'<div class="eval-feature"><span>{escape(label)}</span>'
+                    f'<div class="rate-track"><div style="width:{value:.6%}"></div></div>'
+                    f'<b>{percent_id(value)}</b></div>')
 
-        col_chart, col_cm = st.columns([1.45, 1.0])
-        with col_chart:
-            fig_cmp, ax_cmp = plt.subplots(figsize=(7.5, 4.3))
-            sns.barplot(
-                data=res_table, x="Algoritma", y="F1-Score", hue="Skenario",
-                palette=["#afbec9", "#254a65", "#08796f"], ax=ax_cmp
-            )
-            ax_cmp.set_ylim(0, 1.12)
-            ax_cmp.legend(loc="upper center", bbox_to_anchor=(0.5, -0.13), fontsize=8, ncol=3)
-            ax_cmp.set_xlabel("")
-            sns.despine(ax=ax_cmp)
-            ax_cmp.set_title("Perbandingan F1-Score di Seluruh 9 Model", fontweight="bold")
-            for container in ax_cmp.containers:
-                ax_cmp.bar_label(container, fmt="%.3f", fontsize=8)
-            plt.tight_layout()
-            st.pyplot(fig_cmp)
-            plt.close(fig_cmp)
-
-        with col_cm:
-            best_entry = next(
-                (
-                    r for r in meta["all_9_models"]
-                    if r["Skenario"] == meta["best_model_scenario"] and r["Algoritma"] == meta["best_model_algorithm"]
-                ),
-                meta["all_9_models"][-1]
-            )
-            cm_best = np.array(best_entry["Confusion Matrix"])
-            fig_cm, ax_cm = plt.subplots(figsize=(4.8, 4.1))
-            sns.heatmap(
-                cm_best, annot=True, fmt="d", cmap=sns.light_palette("#08796f", as_cmap=True), cbar=False, ax=ax_cm,
-                xticklabels=["Pred 0 (Tetap)", "Pred 1 (Pindah)"],
-                yticklabels=["Aktual 0 (Tetap)", "Aktual 1 (Pindah)"],
-                annot_kws={"size": 12, "weight": "bold"}
-            )
-            ax_cm.set_title(f"Confusion Matrix — {meta['best_model_name']}", fontweight="bold", fontsize=10.5)
-            ax_cm.set_xlabel("Prediksi")
-            ax_cm.set_ylabel("Aktual")
-            plt.tight_layout()
-            st.pyplot(fig_cm)
-            plt.close(fig_cm)
-    with st.expander("Lihat kamus fitur dan kolom yang dihapus"):
-        st.markdown("#### Kamus 22 fitur")
-        dict_rows = [
-            {"No": idx + 1, "Nama Fitur": col, "Tipe": meta["feature_schema"][col]["type"], "Penjelasan": FEATURE_DESCRIPTIONS.get(col, "-")}
-            for idx, col in enumerate(meta["feature_order"])
-        ]
-        st.dataframe(pd.DataFrame(dict_rows), width="stretch", hide_index=True)
-
-        st.markdown("#### Fitur yang dikeluarkan")
-        st.markdown(
-            "- **`id_peserta`**: Nomor identitas unik peserta (tidak memiliki pola generalisasi prediktif).\n"
-            "- **`tanggal_daftar`**: Tanggal administrasi pendaftaran pelatihan (distribusi target seragam ~25% sepanjang waktu).\n"
-            "- **`kode_departemen_asal`**: Kode unit ber-kardinalitas sangat tinggi (14.944 kode acak) yang memicu *overfitting*.\n"
-            "- **`sudah_ajukan_resign`**: Dihapus karena merupakan **Target / Data Leakage** (*post-decision event* setelah peserta memutuskan pindah kerja)."
-        )
+    with st.expander("Lihat detail hasil pengujian 9 model"):
+        detail = experiments[["Skenario", "Algoritma", *metrics.values()]].copy()
+        for key in metrics.values():
+            detail[key] = detail[key].map(percent_id)
+        st.dataframe(detail.rename(columns={v: k for k, v in metrics.items()}),
+                     hide_index=True, width="stretch")

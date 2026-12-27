@@ -6,7 +6,7 @@ Capstone project Ujian Akhir Semester (UAS) mata kuliah **Bengkel Koding — Pem
 - `UAS_Bengkod_DS_Prediksi_Pindah_Kerja.ipynb` — Notebook lengkap mencakup **EDA**, **Direct Modeling**, **Modeling dengan Preprocessing (ImbPipeline + SMOTE)**, **Hyperparameter Tuning (Stratified 5-Fold CV)** pada 3 algoritma (**Logistic Regression**, **Decision Tree**, **Random Forest**), **Perbandingan 9 Model**, **Feature Importance**, dan ekspor model.
 - `best_model_pipeline.joblib` — *Full Pipeline* model terbaik (mencakup seluruh tahap imputasi, encoding, scaling, dan estimator hasil tuning).
 - `model_metadata.json` — Metadata skema fitur, metrik evaluasi 9 model, pemetaan `kode_kota` ke `indeks_pembangunan_kota`, serta bobot *feature importance*.
-- `app.py` — Aplikasi web interaktif berbasis **Streamlit** (mendukung prediksi individu, preset uji cepat, prediksi massal CSV, visualisasi perbandingan 9 model, dan interpretasi fitur).
+- `app.py` — Aplikasi **Streamlit** dengan tiga tab untuk ringkasan dataset, prediksi individu, serta evaluasi model dan interpretasi fitur.
 - `UAS_DS_BENGKOD.csv` — Dataset awal (25.000 rekaman, 27 kolom).
 - `requirements.txt` — Daftar dependensi Python untuk lokal maupun **Streamlit Cloud**.
 
